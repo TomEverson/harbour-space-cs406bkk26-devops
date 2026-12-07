@@ -7,7 +7,7 @@ pipeline {
   stages {
     stage('Build') {
       steps {
-        sh 'go version && CGO_ENABLED=0 go build -o main main.go'
+        sh 'export PATH=$PATH:/usr/local/go/bin && go version && CGO_ENABLED=0 go build -o main main.go'
       }
     }
     stage('Deploy') {
