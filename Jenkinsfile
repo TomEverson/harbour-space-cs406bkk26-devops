@@ -1,8 +1,7 @@
 pipeline {
   agent any
   environment {
-    // TODO: set to your Docker Hub username (Docker ID)
-    DOCKER_ID = 'CHANGE_ME'
+    DOCKER_ID = 'tomeverson'
     IMAGE     = "docker.io/${DOCKER_ID}/cs406-app:${BUILD_NUMBER}"
     TARGET    = 'docker'
     SSH_OPTS  = '-o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes'
