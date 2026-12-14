@@ -1,0 +1,37 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: myapp
+  labels:
+    app: myapp
+spec:
+  containers:
+    - name: myapp
+      image: IMAGE_PLACEHOLDER # replaced by the Jenkinsfile with the tag it just pushed
+      ports:
+        - name: http
+          containerPort: 4444
+      # Not ready: removed from the Service endpoints, container keeps running.
+      readinessProbe:
+        httpGet:
+          path: /
+          port: 4444
+        periodSeconds: 5
+        timeoutSeconds: 2
+        failureThreshold: 3
+      # Not alive: kubelet restarts the container.
+      livenessProbe:
+        httpGet:
+          path: /
+          port: 4444
+        initialDelaySeconds: 5
+        periodSeconds: 10
+        timeoutSeconds: 2
+        failureThreshold: 3
+      resources:
+        requests:
+          cpu: 50m
+          memory: 32Mi
+        limits:
+          cpu: 250m
+          memory: 64Mi

@@ -32,3 +32,39 @@ Both stages are pinned as `image:tag@sha256:...`.
   upstream image is rebuilt to fix a CVE, you have to look up the new digest and bump
   it by hand, or use a bot such as Renovate or Dependabot. Digests are also hard to
   read and review.
+
+# Stretch tasks: deploy to Kubernetes
+
+All three stretches are in `k8s/`.
+
+## 1. Liveness and readiness probes (`k8s/pod.yaml`)
+Both probes send `GET /` to port 4444, but a failure has a different result:
+
+- **Liveness** controls restarts. After 3 failures in a row the kubelet kills the
+  container and starts it again. Readiness never restarts anything.
+- **Readiness** controls traffic. While it fails, the Pod is marked not Ready and is
+  taken out of the Service's endpoints, but the container keeps running. Liveness
+  does not stop traffic from being sent to the Pod.
+
+The pipeline also uses readiness: `kubectl wait --for=condition=Ready` only passes
+once the app is answering on :4444, not just when the process has started.
+
+## 2. Resource requests and limits (`k8s/pod.yaml`)
+The container requests 32Mi of memory and is limited to 64Mi.
+
+- **Neither set:** the scheduler counts the Pod as using 0 memory, so it can put too
+  many Pods on one node. Nothing caps a memory leak either. The Pod's QoS class is
+  `BestEffort`, so it is among the first to be evicted when the node runs low.
+- **Only limits set:** Kubernetes copies the limit into the request. The Pod then
+  reserves its worst-case memory all the time, so nodes look full while they are
+  mostly idle, and new Pods can get stuck in `Pending` with `Insufficient memory`.
+
+## 3. Service (`k8s/service.yaml`)
+A ClusterIP Service named `myapp` selects `app: myapp` and targets port 4444.
+
+- **Why Pod IPs are a bad target:** they don't last. Each pipeline run deletes and
+  recreates the Pod, and the new one usually gets a different IP, so a client that
+  saved the old IP breaks on every deploy.
+- **What the Service gives you:** a stable virtual IP and DNS name
+  (`myapp.default.svc.cluster.local`). It tracks the Pods matching the label and only
+  sends traffic to the Ready ones. With several replicas it also load-balances.

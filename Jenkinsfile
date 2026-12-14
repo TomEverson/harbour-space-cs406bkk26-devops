@@ -1,10 +1,9 @@
 pipeline {
   agent any
   environment {
-    DOCKER_ID = 'tomeverson'
-    IMAGE     = "docker.io/${DOCKER_ID}/cs406-app:${BUILD_NUMBER}"
-    TARGET    = 'docker'
-    SSH_OPTS  = '-o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes'
+    // ttl.sh is anonymous: no login needed, and the tag is the image's lifetime.
+    // The build number is in the name so every build gets its own image.
+    IMAGE = "ttl.sh/tomeverson-cs406-app-${BUILD_NUMBER}:24h"
   }
   stages {
     stage('Build image') {
@@ -14,43 +13,36 @@ pipeline {
     }
     stage('Push image') {
       steps {
-        withCredentials([usernamePassword(credentialsId: 'dockerhub',
-                          usernameVariable: 'HUB_USER', passwordVariable: 'HUB_TOKEN')]) {
-          sh '''
-            set +x
-            printf '%s' "$HUB_TOKEN" | docker login --username "$HUB_USER" --password-stdin
-            docker push "$IMAGE"
-            docker logout
-          '''
-        }
+        sh 'docker push "$IMAGE"'
       }
     }
-    stage('Deploy') {
+    stage('Deploy to Kubernetes') {
       steps {
-        withCredentials([sshUserPrivateKey(credentialsId: 'target-ssh',
-                          keyFileVariable: 'SSH_KEY', usernameVariable: 'SSH_USER')]) {
+        withKubeConfig([credentialsId: 'k8s-token', serverUrl: 'https://kubernetes:6443', namespace: 'default']) {
+          // Most Pod fields are immutable, so replace the Pod instead of patching it.
           sh '''
-            ssh $SSH_OPTS -i "$SSH_KEY" "$SSH_USER@$TARGET" "
-              set -e
-              docker pull $IMAGE
-              docker rm -f cs406-app 2>/dev/null || true
-              docker run -d --name cs406-app --restart unless-stopped -p 4444:4444 $IMAGE
-            "
+            set -e
+            kubectl apply -f k8s/service.yaml
+            kubectl delete pod myapp --ignore-not-found --timeout=60s
+            sed "s|IMAGE_PLACEHOLDER|$IMAGE|" k8s/pod.yaml | kubectl apply -f -
           '''
         }
       }
     }
     stage('Health check') {
       steps {
-        sh '''
-          for i in $(seq 1 15); do
-            if curl -fsS --max-time 3 http://$TARGET:4444/ | grep -q '"Name": *"Hello"'; then
-              echo "healthy"; exit 0
+        withKubeConfig([credentialsId: 'k8s-token', serverUrl: 'https://kubernetes:6443', namespace: 'default']) {
+          // Jenkins is outside the Pod network, so reach the Pod through the API server's proxy.
+          sh '''
+            if ! kubectl wait --for=condition=Ready pod/myapp --timeout=120s; then
+              kubectl describe pod myapp
+              kubectl logs myapp || true
+              exit 1
             fi
-            echo "attempt $i failed, retrying"; sleep 2
-          done
-          exit 1
-        '''
+            kubectl get pod myapp -o wide
+            kubectl get --raw /api/v1/namespaces/default/pods/myapp:4444/proxy/ | grep '"Name": *"Hello"'
+          '''
+        }
       }
     }
   }
