@@ -1,10 +1,8 @@
 pipeline {
   agent any
-  parameters {
-    // Public IP of the EC2 instance: `terraform -chdir=terraform output -raw public_ip`
-    string(name: 'EC2_HOST', defaultValue: '13.213.34.74', description: 'Public IP of the EC2 instance')
-  }
   environment {
+    // Public IP of the EC2 instance: `terraform -chdir=terraform output -raw public_ip`
+    EC2_HOST = '13.213.34.74'
     // accept-new: trust the host key the first time, then refuse if it ever changes.
     SSH_OPTS = '-o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes -o ConnectTimeout=10'
   }
