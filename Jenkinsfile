@@ -2,7 +2,7 @@ pipeline {
   agent any
   parameters {
     // Public IP of the EC2 instance: `terraform -chdir=terraform output -raw public_ip`
-    string(name: 'EC2_HOST', defaultValue: 'EC2_PUBLIC_IP', description: 'Public IP of the EC2 instance')
+    string(name: 'EC2_HOST', defaultValue: '13.213.34.74', description: 'Public IP of the EC2 instance')
   }
   environment {
     // accept-new: trust the host key the first time, then refuse if it ever changes.
