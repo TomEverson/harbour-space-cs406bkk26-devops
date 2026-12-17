@@ -1,2 +1,7 @@
 main
 main-*
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.pem
